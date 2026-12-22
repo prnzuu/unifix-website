@@ -112,6 +112,16 @@ const demoJobStages = [
 
 const isDemoJobStatus = (status: string) => demoJobStages.some((stage) => stage.status === status)
 
+const getTimeGreeting = () => {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  if (hour < 21) return 'Good evening'
+  return 'Good night'
+}
+
+const getFirstName = (fullName: string) => fullName.trim().split(/\s+/)[0] || 'Prince'
+
 const services = [
   { name: 'Electrician', icon: Zap, count: '24 pros nearby', color: '#FFF4CC', image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=700&q=82' },
   { name: 'Plumber', icon: Droplets, count: '18 pros nearby', color: '#DDEEFF', image: 'https://images.unsplash.com/photo-1581244277943-fe4a9c777189?auto=format&fit=crop&w=700&q=82' },
@@ -134,6 +144,10 @@ function App() {
     return saved === 'customer' || saved === 'worker' || saved === 'admin' ? saved : 'landing'
   })
   const [loginOpen, setLoginOpen] = useState(false)
+  const [signedInName, setSignedInName] = useState(() => {
+    const savedName = localStorage.getItem('unifix-name')?.trim()
+    return savedName && savedName !== 'Prince' ? savedName : 'Prince Sah'
+  })
   const [bookingOpen, setBookingOpen] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [selectedService, setSelectedService] = useState('Electrician')
@@ -254,6 +268,7 @@ function App() {
           setNotice={setNotice}
           booking={booking}
           updateBooking={updateBooking}
+          signedInName={signedInName}
         />
         {bookingDialog}
         {info && <InfoModal message={info} onClose={() => setInfo('')} />}
@@ -366,15 +381,19 @@ function App() {
         <div className="footer-city"><MapPin size={17} /> Bengaluru, Karnataka</div>
       </footer>
 
-      {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} onLogin={(role) => { setLoginOpen(false); changeView(role) }} />}
+      {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} onLogin={(role, name) => { setSignedInName(name); localStorage.setItem('unifix-name', name); setLoginOpen(false); changeView(role) }} />}
       {info && <InfoModal message={info} onClose={() => setInfo('')} />}
       {bookingDialog}
     </div>
   )
 }
 
-function LoginModal({ onClose, onLogin }: { onClose: () => void, onLogin: (role: Role) => void }) {
+function LoginModal({ onClose, onLogin }: { onClose: () => void, onLogin: (role: Role, name: string) => void }) {
   const [role, setRole] = useState<Role>('customer')
+  const [name, setName] = useState(() => {
+    const savedName = localStorage.getItem('unifix-name')?.trim()
+    return savedName && savedName !== 'Prince' ? savedName : 'Prince Sah'
+  })
   return <div className="modal-backdrop" onMouseDown={onClose}>
     <div className="login-modal" onMouseDown={(e) => e.stopPropagation()}>
       <button className="modal-close" onClick={onClose}><X size={19} /></button>
@@ -387,9 +406,10 @@ function LoginModal({ onClose, onLogin }: { onClose: () => void, onLogin: (role:
           <span>{item === 'customer' ? 'Customer' : item === 'worker' ? 'Service Professional' : 'Admin'}</span>
         </button>)}
       </div>
-      <label>Email address<input defaultValue={role === 'admin' ? 'admin@unifix.demo' : 'priya@example.com'} /></label>
+      <label>Name<input value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>Email address<input defaultValue={role === 'admin' ? 'admin@unifix.demo' : 'princesah@example.com'} /></label>
       <label>Password<input type="password" defaultValue="password" /></label>
-      <button className="primary login-submit" onClick={() => onLogin(role)}>Continue <ChevronRight size={17} /></button>
+      <button className="primary login-submit" disabled={!name.trim()} onClick={() => onLogin(role, name.trim())}>Continue <ChevronRight size={17} /></button>
       <span className="demo-note">Demo login — no real credentials required</span>
     </div>
   </div>
@@ -567,7 +587,7 @@ function BookingModal({ step, setStep, service, setService, scheduled, workers, 
   </div>
 }
 
-function Dashboard({ role, onExit, openBooking, notice, setNotice, booking, updateBooking }: {
+function Dashboard({ role, onExit, openBooking, notice, setNotice, booking, updateBooking, signedInName }: {
   role: Role
   onExit: () => void
   openBooking: (service?: string, scheduled?: boolean) => void
@@ -575,6 +595,7 @@ function Dashboard({ role, onExit, openBooking, notice, setNotice, booking, upda
   setNotice: (n: string) => void
   booking: DemoBooking | null
   updateBooking: (updates: Partial<DemoBooking>) => void
+  signedInName: string
 }) {
   const [tab, setTab] = useState(role === 'customer' ? 'Overview' : role === 'worker' ? 'Overview' : 'Overview')
   const [workerOnline, setWorkerOnline] = useState(true)
@@ -608,20 +629,21 @@ function Dashboard({ role, onExit, openBooking, notice, setNotice, booking, upda
 
       {notice && <div className="toast"><CircleCheck size={17} /> {notice}<button onClick={() => setNotice('')}><X size={14} /></button></div>}
 
-      {role === 'customer' && <CustomerDashboard tab={tab} setTab={setTab} openBooking={openBooking} booking={booking} updateBooking={updateBooking} setNotice={setNotice} />}
-      {role === 'worker' && <WorkerDashboard tab={tab} setTab={setTab} setNotice={setNotice} booking={booking} updateBooking={updateBooking} online={workerOnline} />}
+      {role === 'customer' && <CustomerDashboard tab={tab} setTab={setTab} openBooking={openBooking} booking={booking} updateBooking={updateBooking} setNotice={setNotice} signedInName={signedInName} />}
+      {role === 'worker' && <WorkerDashboard tab={tab} setTab={setTab} setNotice={setNotice} booking={booking} updateBooking={updateBooking} online={workerOnline} signedInName={signedInName} />}
       {role === 'admin' && <AdminDashboard tab={tab} setNotice={setNotice} />}
     </main>
   </div>
 }
 
-function CustomerDashboard({ tab, setTab, openBooking, booking, updateBooking, setNotice }: {
+function CustomerDashboard({ tab, setTab, openBooking, booking, updateBooking, setNotice, signedInName }: {
   tab: string
   setTab: (tab: string) => void
   openBooking: (service?: string, scheduled?: boolean) => void
   booking: DemoBooking | null
   updateBooking: (updates: Partial<DemoBooking>) => void
   setNotice: (notice: string) => void
+  signedInName: string
 }) {
   if (tab !== 'Overview') return <CustomerSection tab={tab} setTab={setTab} booking={booking} updateBooking={updateBooking} setNotice={setNotice} openBooking={openBooking} />
   const bookingProgress = booking
@@ -630,7 +652,7 @@ function CustomerDashboard({ tab, setTab, openBooking, booking, updateBooking, s
       : demoJobStages.findIndex((stage) => stage.status === booking.status)
     : -1
   return <div className="dash-content">
-    <div className="welcome-row"><div><span>MONDAY, 20 JULY</span><h1>Good morning, Priya</h1><p>What can we help you with today?</p></div><div className="weather"><span>28°C</span><small>Bengaluru</small></div></div>
+    <div className="welcome-row"><div><span>MONDAY, 20 JULY</span><h1>{getTimeGreeting()}, {getFirstName(signedInName)}</h1><p>What can we help you with today?</p></div><div className="weather"><span>28°C</span><small>Bengaluru</small></div></div>
     <div className="customer-hero">
       <div className="customer-hero-copy"><span>NEED HELP NOW?</span><h2>A trusted professional,<br />right at your door.</h2><p>Get matched with verified local experts in minutes.</p><button className="yellow" onClick={() => openBooking()}><Zap size={18} fill="currentColor" /> Find priority service</button></div>
       <img src="https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=700&q=82" alt="Home repair professional" />
@@ -678,7 +700,7 @@ function CustomerSection({ tab, setTab, booking, updateBooking, setNotice, openB
 
   if (tab === 'Community') return <div className="dash-content"><div className="page-title"><span>BOOK TOGETHER</span><h1>Community Booking</h1></div><section className="detail-card community-card"><span className="community-kicker"><Users size={16} /> INDIRANAGAR COMMUNITY</span><h2>Apartment plumbing inspection</h2><p>Join neighbours to book one professional for a shared inspection. Lower per-home visit cost, same individual service.</p><div className="community-progress"><span style={{ width: `${communityJoined ? 70 : 60}%` }} /></div><div className="community-stats"><strong>{communityJoined ? '7' : '6'} of 10 households joined</strong><span>Estimated ₹350 per household</span></div><div className="customer-actions"><button className="primary" onClick={() => { localStorage.setItem('unifix-community', 'joined'); setCommunityJoined(true); setNotice('You joined the community request') }}>{communityJoined ? 'Joined ✓' : 'Join this request'}</button><button className="outline" onClick={() => setMessage('Your community request is drafted. Add the service details in the booking form to invite neighbours.')}>Create community request</button></div>{message && <p className="inline-message">{message}</p>}</section></div>
 
-  if (tab === 'Profile') return <div className="dash-content"><div className="page-title"><span>ACCOUNT SETTINGS</span><h1>Your profile</h1></div><section className="detail-card profile-form"><label>Full name<input defaultValue="Priya Sharma" /></label><label>Email address<input defaultValue="priya@example.com" /></label><label>Phone number<input defaultValue="+91 98765 43210" /></label><label>Service location<input defaultValue="Indiranagar, Bengaluru" /></label><button className="primary" onClick={() => { setProfileSaved(true); setNotice('Profile details saved on this device') }}>Save profile</button>{profileSaved && <span className="inline-message">Profile saved.</span>}</section></div>
+  if (tab === 'Profile') return <div className="dash-content"><div className="page-title"><span>ACCOUNT SETTINGS</span><h1>Your profile</h1></div><section className="detail-card profile-form"><label>Full name<input defaultValue={signedInName} /></label><label>Email address<input defaultValue={`${signedInName.toLowerCase().replace(/\s+/g, '')}@example.com`} /></label><label>Phone number<input defaultValue="+91 98765 43210" /></label><label>Service location<input defaultValue="Indiranagar, Bengaluru" /></label><button className="primary" onClick={() => { setProfileSaved(true); setNotice('Profile details saved on this device') }}>Save profile</button>{profileSaved && <span className="inline-message">Profile saved.</span>}</section></div>
 
   return <div className="dash-content"><div className="page-title"><span>YOUR ACCOUNT</span><h1>{tab}</h1></div><button className="primary" onClick={() => setTab('Overview')}>Back to overview</button></div>
 }
@@ -761,17 +783,18 @@ function WorkerTrackingMap({ booking, audience }: { booking: DemoBooking, audien
   </section>
 }
 
-function WorkerDashboard({ tab, setTab, setNotice, booking, updateBooking, online }: {
+function WorkerDashboard({ tab, setTab, setNotice, booking, updateBooking, online, signedInName }: {
   tab: string
   setTab: (tab: string) => void
   setNotice: (notice: string) => void
   booking: DemoBooking | null
   updateBooking: (updates: Partial<DemoBooking>) => void
   online: boolean
+  signedInName: string
 }) {
   if (tab !== 'Overview') return <WorkerSection tab={tab} setTab={setTab} booking={booking} updateBooking={updateBooking} setNotice={setNotice} online={online} />
   return <div className="dash-content">
-    <div className="welcome-row"><div><span>WORKER WORKSPACE</span><h1>Good morning, Ramesh</h1><p>Here’s what’s happening today.</p></div><button className="primary" onClick={() => setTab('Skill Passport')}><UserRound size={17} /> View profile</button></div>
+    <div className="welcome-row"><div><span>WORKER WORKSPACE</span><h1>{getTimeGreeting()}, {getFirstName(signedInName)}</h1><p>Here’s what’s happening today.</p></div><button className="primary" onClick={() => setTab('Skill Passport')}><UserRound size={17} /> View profile</button></div>
     <div className="metric-grid"><div><span>Today’s earnings</span><strong>₹1,850</strong><small className="up">+18% from yesterday</small></div><div><span>Completed jobs</span><strong>120</strong><small>All time</small></div><div><span>Pending settlement</span><strong>₹4,320</strong><small>Available Friday</small></div><div><span>Customer rating</span><strong>4.8 <Star size={16} fill="#FFC83D" /></strong><small>Based on 104 reviews</small></div></div>
     <div className="dash-section-title"><h2>Available opportunities</h2><button onClick={() => setTab('Opportunities')}>View all <ChevronRight size={15} /></button></div>
     <div className="opportunity-grid">
@@ -860,7 +883,7 @@ function WorkerSection({ tab, setTab, booking, updateBooking, setNotice, online 
 
   if (tab === 'Earnings') return <div className="dash-content"><div className="page-title"><span>DEMO SETTLEMENTS</span><h1>Earnings & payments</h1></div><div className="metric-grid"><div><span>Today</span><strong>₹1,850</strong><small>Completed work</small></div><div><span>This week</span><strong>₹8,420</strong><small>4 completed jobs</small></div><div><span>This month</span><strong>₹32,650</strong><small>18 completed jobs</small></div><div><span>Pending settlement</span><strong>₹4,320</strong><small>Demo settlement</small></div></div><section className="detail-card"><div className="dash-section-title"><h2>Payment history</h2><button onClick={downloadEarningsReport}>Download report</button></div><div className="payment-row"><span>Switchboard repair · UF-104182</span><strong>₹649</strong><small>Completed · Settlement pending</small></div><div className="payment-row"><span>Ceiling fan installation · UF-104095</span><strong>₹1,250</strong><small>Settled · DEMO</small></div></section></div>
 
-  if (tab === 'My jobs') return <div className="dash-content"><div className="page-title"><span>WORK IN PROGRESS</span><h1>My jobs</h1></div>{!assignedBooking ? <div className="empty-state"><BriefcaseBusiness /><h3>No selected jobs</h3><p>New assignments for Ramesh will appear here after a customer selects him.</p><button className="primary" onClick={() => setTab('Opportunities')}>View opportunities</button></div> : <><section className="detail-card"><div className="detail-heading"><div><span className="status"><i /> {assignedBooking.status}</span><h2>{assignedBooking.title}</h2><p>{assignedBooking.service} · Customer address revealed after acceptance</p></div><strong>₹{assignedBooking.worker.price}</strong></div><div className="booking-detail-grid"><div><small>Customer</small><span>{assignedBooking.status === 'Accepted' ? 'Priya Sharma · contact shared after assignment acceptance' : 'Priya Sharma · +91 98765 43210'}</span></div><div><small>Locality</small><span>{assignedBooking.status === 'Accepted' ? 'Indiranagar · approximate' : 'Indiranagar, Bengaluru'}</span></div><div><small>Request</small><span>{assignedBooking.description}</span></div><div><small>Appointment</small><span>{assignedBooking.urgency}</span></div>{assignedBooking.attachmentNames?.length ? <div><small>Customer attachments</small><span>{assignedBooking.attachmentNames.join(', ')}</span></div> : null}</div><div className="job-controls">{demoJobStages.map(({ status }) => <button key={status} className={assignedBooking.status === status ? 'active' : ''} onClick={() => updateDemoJobStage(status)}>{status}</button>)}</div><label className="evidence-upload">Upload completion evidence<input type="file" accept="image/*,video/*" onChange={(event) => setEvidenceName(event.target.files?.[0]?.name ?? '')} /></label>{evidenceName && <button className="primary" onClick={() => { updateBooking({ evidence: evidenceName }); setNotice('Before/after evidence uploaded to demo booking') }}>Save evidence: {evidenceName}</button>}</section>{isDemoJobStatus(assignedBooking.status) && <WorkerTrackingMap booking={assignedBooking} audience="worker" />}</>}</div>
+  if (tab === 'My jobs') return <div className="dash-content"><div className="page-title"><span>WORK IN PROGRESS</span><h1>My jobs</h1></div>{!assignedBooking ? <div className="empty-state"><BriefcaseBusiness /><h3>No selected jobs</h3><p>New assignments for Ramesh will appear here after a customer selects him.</p><button className="primary" onClick={() => setTab('Opportunities')}>View opportunities</button></div> : <><section className="detail-card"><div className="detail-heading"><div><span className="status"><i /> {assignedBooking.status}</span><h2>{assignedBooking.title}</h2><p>{assignedBooking.service} · Customer address revealed after acceptance</p></div><strong>₹{assignedBooking.worker.price}</strong></div><div className="booking-detail-grid">  <div><small>Customer</small><span>{assignedBooking.status === 'Accepted' ? 'Prince Sah · contact shared after assignment acceptance' : 'Prince Sah · +91 98765 43210'}</span></div><div><small>Locality</small><span>{assignedBooking.status === 'Accepted' ? 'Indiranagar · approximate' : 'Indiranagar, Bengaluru'}</span></div><div><small>Request</small><span>{assignedBooking.description}</span></div><div><small>Appointment</small><span>{assignedBooking.urgency}</span></div>{assignedBooking.attachmentNames?.length ? <div><small>Customer attachments</small><span>{assignedBooking.attachmentNames.join(', ')}</span></div> : null}</div><div className="job-controls">{demoJobStages.map(({ status }) => <button key={status} className={assignedBooking.status === status ? 'active' : ''} onClick={() => updateDemoJobStage(status)}>{status}</button>)}</div><label className="evidence-upload">Upload completion evidence<input type="file" accept="image/*,video/*" onChange={(event) => setEvidenceName(event.target.files?.[0]?.name ?? '')} /></label>{evidenceName && <button className="primary" onClick={() => { updateBooking({ evidence: evidenceName }); setNotice('Before/after evidence uploaded to demo booking') }}>Save evidence: {evidenceName}</button>}</section>{isDemoJobStatus(assignedBooking.status) && <WorkerTrackingMap booking={assignedBooking} audience="worker" />}</>}</div>
 
   if (tab === 'Opportunities') return <div className="dash-content"><div className="page-title"><span>NEARBY REQUESTS · DEMO DATA</span><h1>Job opportunities</h1><p>Request details are shared without an exact address or customer contact.</p></div>{!online && <div className="demo-banner">You are offline. You can review opportunities, but you must go online before sending a quotation.</div>}<div className="opportunity-grid">
     {assignedBooking && assignedBooking.status !== 'Completed' && assignedBooking.status !== 'Confirmed complete' && <section className="opportunity-card"><div className="opportunity-top"><span className="priority-label"><Zap size={12} /> Customer selected you · assignment</span><span>{assignedBooking.worker.distance} km away</span></div><h3>{assignedBooking.title}</h3><p>{assignedBooking.description}</p><div className="opportunity-facts"><span><small>Service</small>{assignedBooking.service}</span><span><small>Appointment</small>{assignedBooking.urgency}</span><span><small>Area</small>Indiranagar · approximate</span><span><small>Customer attachments</small>{assignedBooking.attachmentNames?.length ? assignedBooking.attachmentNames.join(', ') : 'None'}</span><span><small>Agreed estimate</small>₹{assignedBooking.worker.price}</span></div><button onClick={() => setTab('My jobs')}>Open assigned job</button></section>}
@@ -896,7 +919,7 @@ function AdminDashboard({ tab, setNotice }: { tab: string, setNotice: (n: string
   const [recordStates, setRecordStates] = useState<Record<string, string>>({})
   const [chartRange, setChartRange] = useState('7')
   const names = tab === 'Customers'
-    ? ['Priya Sharma', 'Kavya Rao', 'Arjun Nair', 'Meera Iyer']
+    ? ['Prince Sah', 'Kavya Rao', 'Arjun Nair', 'Meera Iyer']
     : tab === 'Disputes'
       ? ['UF-104120 · Service quality', 'UF-104099 · Price concern', 'UF-104087 · Worker no-show']
       : tab === 'Bookings'
