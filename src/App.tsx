@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bell, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp,
   Clock3, Grid2X2, HeartHandshake, Home, IndianRupee, LayoutDashboard,
@@ -421,7 +421,51 @@ function BookingModal({ step, setStep, service, setService, scheduled, workers, 
   const [scheduledTime, setScheduledTime] = useState('10:00')
   const [isScheduled, setIsScheduled] = useState(scheduled)
   const [locationConfirmed, setLocationConfirmed] = useState(false)
+  const [locationView, setLocationView] = useState<'map' | 'address' | null>('map')
+  const [locationSearch, setLocationSearch] = useState('')
+  const [locationName, setLocationName] = useState('Indiranagar, Bengaluru')
+  const [mapQuery, setMapQuery] = useState('Indiranagar, Bengaluru')
+  const [locationStatus, setLocationStatus] = useState('')
+  const locationWatchId = useRef<number | null>(null)
+  const [address, setAddress] = useState({
+    house: '',
+    apartment: '',
+    area: 'Indiranagar',
+    landmark: '',
+    firstName: '',
+    lastName: '',
+    mobile: '',
+  })
   const mediaPreviews = useMemo(() => media.map((file) => file.type.startsWith('image/') ? URL.createObjectURL(file) : null), [media])
+
+  const useCurrentLocation = () => {
+    setLocationStatus('Locating...')
+    if (!navigator.geolocation) {
+      setLocationStatus('Location services are unavailable')
+      return
+    }
+    if (locationWatchId.current !== null) navigator.geolocation.clearWatch(locationWatchId.current)
+    locationWatchId.current = navigator.geolocation.watchPosition(
+      (position) => {
+        const coordinates = `${position.coords.latitude.toFixed(6)},${position.coords.longitude.toFixed(6)}`
+        setLocationName('Current location')
+        setMapQuery(coordinates)
+        setLocationStatus('Current location found')
+      },
+      (error) => setLocationStatus(error.code === 1 ? 'Location permission denied' : 'Unable to access location'),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 },
+    )
+  }
+
+  useEffect(() => () => {
+    if (locationWatchId.current !== null) navigator.geolocation.clearWatch(locationWatchId.current)
+  }, [])
+
+  const confirmAddress = () => {
+    setLocationName(locationSearch.trim() || address.area || 'Selected location')
+    setLocationConfirmed(true)
+    setLocationView(null)
+  }
 
   useEffect(() => () => {
     mediaPreviews.forEach((preview) => {
@@ -431,12 +475,52 @@ function BookingModal({ step, setStep, service, setService, scheduled, workers, 
   return <div className="modal-backdrop" onMouseDown={onClose}>
     <div className="booking-modal" onMouseDown={(e) => e.stopPropagation()}>
       <div className="booking-top">
-        <div>{step > 1 && <button className="back-button" onClick={() => setStep(step - 1)}><ArrowLeft size={18} /></button>}<strong>{step === 1 ? 'Describe your need' : step === 2 ? 'Finding nearby professionals' : 'Compare quotations'}</strong></div>
+        <div>{locationView ? locationView === 'address' && <button className="back-button" onClick={() => setLocationView('map')}><ArrowLeft size={18} /></button> : step > 1 && <button className="back-button" onClick={() => setStep(step - 1)}><ArrowLeft size={18} /></button>}<strong>{locationView === 'map' ? 'Select your location' : locationView === 'address' ? 'Add address details' : step === 1 ? 'Describe your need' : step === 2 ? 'Finding nearby professionals' : 'Compare quotations'}</strong></div>
         <button className="modal-close" onClick={onClose}><X size={19} /></button>
       </div>
       {step < 4 && <div className="progress-track"><span style={{ width: `${step * 25}%` }} /></div>}
 
-      {step === 1 && <div className="booking-body">
+      {locationView === 'map' && <div className="location-map-screen">
+        <div className="location-map">
+          <form className="map-search" onSubmit={(event) => { event.preventDefault(); if (locationSearch.trim()) setMapQuery(locationSearch.trim()) }}>
+            <Search size={17} />
+            <input value={locationSearch} onChange={(event) => setLocationSearch(event.target.value)} placeholder="Search for an area, landmark or location" />
+            <button type="submit" aria-label="Search map">Search</button>
+          </form>
+          <button className="current-location" type="button" onClick={useCurrentLocation}><Navigation size={16} /> Get current location</button>
+          {locationStatus && <span className="location-status">{locationStatus}</span>}
+          <iframe
+            className="google-map"
+            title="Google Map location picker"
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=16&output=embed`}
+            loading="eager"
+            referrerPolicy="no-referrer-when-downgrade"
+            allowFullScreen
+          />
+          <div className="map-place-card"><strong>Delivery location</strong><span>{locationSearch.trim() || locationName}</span></div>
+          <button className="primary location-use-button" type="button" onClick={() => setLocationView('address')}>Use this location <ChevronRight size={17} /></button>
+        </div>
+      </div>}
+
+      {locationView === 'address' && <div className="location-address-screen">
+        <div className="selected-location-strip"><MapPin size={18} /><div><strong>{locationSearch.trim() || locationName}</strong><span>Selected delivery location</span></div><button type="button" onClick={() => setLocationView('map')}>Change location</button></div>
+        <h3>Area details</h3>
+        <div className="address-grid">
+          <label>Apartment / House No. *<input value={address.house} onChange={(event) => setAddress({ ...address, house: event.target.value })} placeholder="e.g. 12/228" /></label>
+          <label>Apartment name<input value={address.apartment} onChange={(event) => setAddress({ ...address, apartment: event.target.value })} placeholder="Apartment name" /></label>
+          <label>Area *<input value={address.area} onChange={(event) => setAddress({ ...address, area: event.target.value })} /></label>
+          <label>Street / Landmark<input value={address.landmark} onChange={(event) => setAddress({ ...address, landmark: event.target.value })} placeholder="e.g. Near park" /></label>
+        </div>
+        <h3>Personal details</h3>
+        <div className="address-grid">
+          <label>First name *<input value={address.firstName} onChange={(event) => setAddress({ ...address, firstName: event.target.value })} /></label>
+          <label>Last name *<input value={address.lastName} onChange={(event) => setAddress({ ...address, lastName: event.target.value })} /></label>
+          <label>Mobile number *<input value={address.mobile} inputMode="tel" onChange={(event) => setAddress({ ...address, mobile: event.target.value })} /></label>
+        </div>
+        <button className="primary full address-confirm" disabled={!address.house.trim() || !address.area.trim() || !address.firstName.trim() || !address.lastName.trim() || !address.mobile.trim()} onClick={confirmAddress}>Confirm address</button>
+      </div>}
+
+      {!locationView && step === 1 && <div className="booking-body">
         <div className="step-label">1 of 3 · Service details</div>
         <div className="form-section">
           <label>What do you need help with?</label>
@@ -452,13 +536,13 @@ function BookingModal({ step, setStep, service, setService, scheduled, workers, 
         {isScheduled && <div className="form-grid schedule-fields"><label>Preferred date<input type="date" value={scheduledDate} min={today} onChange={(event) => setScheduledDate(event.target.value)} required /></label><label>Time slot<select value={scheduledTime} onChange={(event) => setScheduledTime(event.target.value)}><option>10:00</option><option>12:00</option><option>14:00</option><option>16:00</option></select></label></div>}
         <div className="form-grid">
           <label>Photos or video<input className="media-input" type="file" accept="image/*,video/*" multiple onChange={(event) => setMedia(Array.from(event.target.files ?? []))} /><span className="upload-box"><Upload size={20} /><span><strong>{media.length ? `${media.length} file(s) selected` : 'Choose photos or video'}</strong><small>Image/video preview attached to request</small></span></span></label>
-          <label>Service location<button type="button" className="location-box" onClick={() => setLocationConfirmed(true)}><MapPin size={19} /><span><strong>Indiranagar, Bengaluru</strong><small>{locationConfirmed ? 'Location confirmed for this request' : 'Exact address shared after selection'}</small></span><ChevronRight size={17} /></button></label>
+          <label>Service location<button type="button" className="location-box" onClick={() => setLocationView('map')}><MapPin size={19} /><span><strong>{locationName}</strong><small>{locationConfirmed ? 'Location confirmed for this request' : 'Exact address shared after selection'}</small></span><ChevronRight size={17} /></button></label>
         </div>
         {media.length > 0 && <div className="media-preview">{media.map((file, index) => mediaPreviews[index] ? <img key={`${file.name}-${index}`} src={mediaPreviews[index] ?? undefined} alt={file.name} /> : <span key={`${file.name}-${index}`}><Video size={18} /> {file.name}</span>)}</div>}
         <button className="primary full" disabled={!title.trim() || !description.trim() || (isScheduled && !scheduledDate)} onClick={() => setStep(2)}>Find nearby professionals <ChevronRight size={18} /></button>
       </div>}
 
-      {step === 2 && <div className="matching-body">
+      {!locationView && step === 2 && <div className="matching-body">
         <div className="radar"><div className="radar-ring r1" /><div className="radar-ring r2" /><div className="radar-core"><MapPin size={28} /></div><span className="worker-dot d1" /><span className="worker-dot d2" /><span className="worker-dot d3" /></div>
         <h3>Matching with nearby {service.toLowerCase()} professionals</h3>
         <p>Searching within 3 km of Indiranagar</p>
@@ -466,7 +550,7 @@ function BookingModal({ step, setStep, service, setService, scheduled, workers, 
         <button className="primary" onClick={() => setStep(3)}>View {workers.length} matches</button>
       </div>}
 
-      {step === 3 && <div className="quotes-body">
+      {!locationView && step === 3 && <div className="quotes-body">
         <div className="quotes-header"><div><span className="live-dot" /> {workers.length} matching professional{workers.length === 1 ? '' : 's'} available</div><label><span>Sort by</span><select value={sort} onChange={(e) => setSort(e.target.value)}><option>Recommended</option><option>Lowest price</option><option>Nearest</option><option>Highest rated</option><option>Earliest arrival</option></select></label></div>
         {workers.length === 0 ? <div className="empty-matches"><Search /><strong>No matching professional is available right now.</strong><span>Try a different service or check again later.</span></div> : <div className="quote-list">
           {workers.map((worker) => <div className={`quote-card ${selectedWorker === worker.name ? 'chosen' : ''}`} key={worker.name}>
