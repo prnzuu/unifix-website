@@ -122,6 +122,15 @@ const getTimeGreeting = () => {
 
 const getFirstName = (fullName: string) => fullName.trim().split(/\s+/)[0] || 'Prince'
 
+const getStoredUserName = () => {
+  const savedName = localStorage.getItem('unifix-name')?.trim()
+  if (!savedName || /^priya(?:\s|$)/i.test(savedName) || /^prince$/i.test(savedName)) {
+    localStorage.setItem('unifix-name', 'Prince Sah')
+    return 'Prince Sah'
+  }
+  return savedName
+}
+
 const services = [
   { name: 'Electrician', icon: Zap, count: '24 pros nearby', color: '#FFF4CC', image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=700&q=82' },
   { name: 'Plumber', icon: Droplets, count: '18 pros nearby', color: '#DDEEFF', image: 'https://images.unsplash.com/photo-1581244277943-fe4a9c777189?auto=format&fit=crop&w=700&q=82' },
@@ -144,10 +153,7 @@ function App() {
     return saved === 'customer' || saved === 'worker' || saved === 'admin' ? saved : 'landing'
   })
   const [loginOpen, setLoginOpen] = useState(false)
-  const [signedInName, setSignedInName] = useState(() => {
-    const savedName = localStorage.getItem('unifix-name')?.trim()
-    return savedName && savedName !== 'Prince' ? savedName : 'Prince Sah'
-  })
+  const [signedInName, setSignedInName] = useState(getStoredUserName)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [selectedService, setSelectedService] = useState('Electrician')
@@ -390,10 +396,7 @@ function App() {
 
 function LoginModal({ onClose, onLogin }: { onClose: () => void, onLogin: (role: Role, name: string) => void }) {
   const [role, setRole] = useState<Role>('customer')
-  const [name, setName] = useState(() => {
-    const savedName = localStorage.getItem('unifix-name')?.trim()
-    return savedName && savedName !== 'Prince' ? savedName : 'Prince Sah'
-  })
+  const [name, setName] = useState(getStoredUserName)
   return <div className="modal-backdrop" onMouseDown={onClose}>
     <div className="login-modal" onMouseDown={(e) => e.stopPropagation()}>
       <button className="modal-close" onClick={onClose}><X size={19} /></button>
